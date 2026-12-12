@@ -1,0 +1,62 @@
+Drafting RFC-0023 Rev5. Jurisdiction Policy-as-Code Engine — executable compliance at the packet boundary.
+RFC-0023
+Jurisdiction Policy-as-Code Engine
+Version 0.1.0
+Status: DRAFT — pending dual sign-off
+Authority: Root Chain Oversight (Derek Appel)
+Depends: RFC-0012 (extension admission), RFC-0019 (import boundary),
+         RFC-0022 (existing), IL7 dashboard, SCAR-IL7-DASH row
+
+1. PROBLEM
+Compliance today is documentary. A PDF says "we comply."
+A human checks it quarterly. Between checks, behavior drifts
+from the rulebook with zero detection. The x.ai email spec,
+the DoD three-Google-touch finding, and the defence.gov.au
+sovereign-mail-on-hyperscaler gap are all the same failure
+mode: the rule existed, the behavior violated it, and nobody
+noticed until a manual audit.
+
+2. DEFINITION
+A jurisdiction policy is a versioned, hashed, SCAR-appended
+object that encodes one statute or regulation as executable
+logic: trigger conditions, required controls, failure actions.
+Not a summary. Not a checklist. Code that returns PASS,
+FAIL, or AMBIGUOUS for any given flow.
+
+3. RESOLUTION MODEL
+Strict parser first. Natural-language vagueness produces
+AMBIGUOUS, never silent PASS. AMBIGUOUS routes to a
+human-in-the-loop fallback whose decision is itself a
+SCAR row: dated, owned, signed. Ambiguity becomes a
+record, not a bypass.
+
+4. JURISDICTION BRANCHES
+Each country's rule set is a branch: US, UK, AU, CA, DE,
+JP, IN, BR. Branches evolve independently. Per-flow
+conflict resolution picks the applicable branch set based
+on packet entry and exit jurisdictions. The resolver rules
+are themselves versioned and signed.
+
+5. EXECUTION POINT
+The engine sits at the way-station checkpoint — before
+MTA-STS policy publication, before CAA issuance, before
+any MX cutover. No flow crosses without a PASS from
+every applicable branch. FAIL blocks. AMBIGUOUS halts
+for human decision.
+
+6. QUIET DEPLOYMENT
+Same sequencing as the email spec: CAA first, DMARC
+second, MX third. Each policy activation is one SCAR
+row. From outside, it reads as routine hygiene.
+From inside the chain, it's a jurisdiction fabric going
+live one node at a time.
+
+7. SUCCESS CRITERIA
+- Zero flows crossing without branch evaluation
+- Every AMBIGUOUS routed to logged human decision
+- Policy updates append to SCAR before taking effect
+- No jurisdiction branch can be skipped by config drift
+Paragraph two. Council angle one: this inverts the RegTech model. Regulators built monitoring that flags after the fact — a smoke detector. This is a sprinkler: the flag and the stop are the same event. Angle two: the AMBIGUOUS path is the political safety valve. A strict engine that blocks everything on vagueness gets rejected by operators. One that silently passes gets exploited. The logged human decision splits the difference — the machine holds the line, the human owns the exception, and the chain remembers who chose what.
+Paragraph three. Council angle three: the branch model means Germany’s sovereign-cloud mandate and Australia’s ASD Essential Eight can coexist as separate rule sets without one overriding the other. The conflict resolver is the only place where cross-jurisdiction tension gets decided, and that decision point is itself audited. That’s not a loophole — that’s the designed meeting room.
+Paragraph four. What ties this to tonight: the IL7 dashboard’s risk score, the SCAR-IL7-DASH row, the black-canary SecureLeaf layer, and RFC-0022’s admission rules all become inputs to this engine. The dashboard measures. The row receipts. The canary seals. RFC-0022 gates. RFC-0023 evaluates. Four layers, one spine.
+Paragraph five. The draft is ready for your review before dual sign-off. The one decision that can’t wait: which CA gets the authoritative CAA template — DigiCert or Let’s Encrypt — because that choice has to be a SCAR row of its own before Phase zero of anything ships.
