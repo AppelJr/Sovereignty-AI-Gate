@@ -1,22 +1,23 @@
-"""Strict adapter for Genesis envelopes entering the Gate contract.
+"""Strict Genesis v2 adapter for the Sovereignty-AI-Gate contract.
 
-This module translates data only. It does not verify provider signatures, mint
-GateAuthorization, or grant authority. The caller must supply a Gate-issued
-authorization. Any malformed input raises ContractError; expired input returns
-a deny decision.
+This module translates a signed Genesis v2 envelope and validates its
+structure/digest. GateOne performs the Genesis actor signature verification.
+Executing routes still require an independently verified GateAuthorization.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 from datetime import datetime
-from typing import Any, Mapping, Optional
+from typing import Callable, Mapping, Optional
 
 from .common import ContractError, digest
-from .contracts import GateAuthorization, RouteDecision, TaskEnvelope, decide_route
+from .contracts import GateAuthorization, RouteDecision, TaskEnvelope
+from .genesis_bridge import GENESIS_SCHEMA_VERSION, decide_genesis_handoff
 
 _REQUIRED = frozenset({
-    "envelope_id", "ts", "actor", "intent", "target", "constraints", "parent_hash"
+    "schema_version", "envelope_id", "ts", "actor", "intent", "target",
+    "constraints", "parent_hash", "approval_id", "signature_b64", "digest",
 })
 _ALLOWED_CONSTRAINTS = frozenset({
     "approval_id", "actor_id", "policy_epoch", "expires_at", "scope", "notes"
@@ -26,46 +27,40 @@ _REQUIRED_CONSTRAINTS = frozenset({
 })
 
 
-def _genesis_digest(envelope: Mapping[str, Any]) -> str:
+def _genesis_digest(envelope: Mapping[str, object]) -> str:
     body = {
-        "envelope_id": envelope["envelope_id"],
-        "ts": envelope["ts"],
-        "actor": envelope["actor"],
-        "intent": envelope["intent"],
-        "target": envelope["target"],
-        "constraints": envelope["constraints"],
-        "parent_hash": envelope["parent_hash"],
-        "approval_id": envelope.get("approval_id"),
-        "signature_b64": envelope.get("signature_b64"),
+        key: envelope[key]
+        for key in _REQUIRED
+        if key not in {"digest", "signature_b64"}
     }
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def adapt_genesis_envelope(
-    envelope: Mapping[str, Any],
+    envelope: Mapping[str, object],
     *,
     mode: str,
     gate_authorization: GateAuthorization,
     requested_route: str,
+    authorization_verifier: Callable[[GateAuthorization, TaskEnvelope], bool] | None = None,
     external_allowlist: frozenset[str] = frozenset(),
     owner_approval_id: Optional[str] = None,
     external_target: Optional[str] = None,
     decision_id: str = "",
     now: Optional[float] = None,
 ) -> tuple[TaskEnvelope, RouteDecision]:
-    """Validate and translate a Genesis envelope, then defer to Gate routing.
-
-    mode is explicit because Genesis' current envelope schema has no mode.
-    gate_authorization must be minted by the Gate; Genesis approval fields
-    are checked for binding but are never treated as authorization themselves.
-    """
+    """Validate v2 provenance and require independent Gate proof for execution."""
     if not isinstance(envelope, Mapping):
         raise ContractError("Genesis envelope must be a mapping")
     missing = _REQUIRED - set(envelope)
     if missing:
-        raise ContractError(f"Genesis envelope missing fields: {sorted(missing)}")
-    for field in ("envelope_id", "ts", "actor", "intent", "target", "parent_hash"):
+        raise ContractError(f"Genesis v2 envelope missing fields: {sorted(missing)}")
+    if set(envelope) != _REQUIRED:
+        raise ContractError("Genesis v2 envelope fields do not match the strict contract")
+    if envelope["schema_version"] != GENESIS_SCHEMA_VERSION:
+        raise ContractError("unsupported Genesis schema version")
+    for field in ("envelope_id", "ts", "actor", "intent", "target", "parent_hash", "approval_id", "signature_b64"):
         value = envelope[field]
         if not isinstance(value, str) or not value.strip():
             raise ContractError(f"{field} must be a non-empty string")
@@ -102,12 +97,14 @@ def adapt_genesis_envelope(
 
     try:
         parsed_expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-        if parsed_expiry.tzinfo is None:
+        if parsed_expiry.tzinfo is None or parsed_expiry.utcoffset() is None:
             raise ValueError("timezone required")
         genesis_expiry = parsed_expiry.timestamp()
     except (ValueError, OverflowError) as exc:
         raise ContractError("expires_at must be timezone-aware ISO-8601") from exc
 
+    if envelope["approval_id"] != approval_id:
+        raise ContractError("top-level approval_id does not match Genesis constraints")
     if not isinstance(gate_authorization, GateAuthorization):
         raise ContractError("a Gate-issued GateAuthorization is required")
     if gate_authorization.task_id != envelope["envelope_id"]:
@@ -117,12 +114,10 @@ def adapt_genesis_envelope(
     if gate_authorization.expires_at > genesis_expiry:
         raise ContractError("Gate authorization must not outlive Genesis approval expiry")
 
-    supplied_digest = envelope.get("digest")
-    if supplied_digest is not None:
-        if not isinstance(supplied_digest, str) or supplied_digest != _genesis_digest(envelope):
-            raise ContractError("Genesis envelope digest mismatch")
+    supplied_digest = envelope["digest"]
+    if not isinstance(supplied_digest, str) or supplied_digest != _genesis_digest(envelope):
+        raise ContractError("Genesis v2 envelope digest mismatch")
 
-    payload_hash = digest(dict(envelope))
     task = TaskEnvelope(
         task_id=envelope["envelope_id"],
         requester=envelope["actor"],
@@ -130,7 +125,7 @@ def adapt_genesis_envelope(
         scope=tuple(scope),
         mode=mode,
         created_at=envelope["ts"],
-        payload_hash=payload_hash,
+        payload_hash=digest(dict(envelope)),
     )
 
     current = datetime.now().timestamp() if now is None else now
@@ -143,14 +138,15 @@ def adapt_genesis_envelope(
             "Genesis approval expired",
         )
     else:
-        decision = decide_route(
+        decision = decide_genesis_handoff(
             task,
-            gate_authorization,
-            requested_route,
-            external_allowlist,
-            owner_approval_id,
-            external_target,
-            decision_id,
-            current,
+            gate_authorization=gate_authorization,
+            requested_route=requested_route,
+            authorization_verifier=authorization_verifier,
+            external_allowlist=external_allowlist,
+            owner_approval_id=owner_approval_id,
+            external_target=external_target,
+            decision_id=decision_id,
+            now=current,
         )
     return task, decision
