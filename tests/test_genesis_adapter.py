@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from devassist_contracts import ContractError, GateAuthorization
-from devassist_contracts.genesis_adapter import adapt_genesis_envelope
+from devassist420_contracts import ContractError, GateAuthorization
+from devassist420_contracts.Genesis_adapter import adapt_genesis_envelope
 
 SCHEMA = "sovereignty.genesis.task-envelope.v2"
 
@@ -63,13 +63,13 @@ def valid_verifier(receipt, task):
 def test_genesis_envelope_maps_only_with_independently_verified_gate_authorization():
     task, decision = adapt_genesis_envelope(
         make_envelope(), mode="GHOST", gate_authorization=make_auth(),
-        requested_route="devassist_local", authorization_verifier=valid_verifier,
+        requested_route="devassist420_local", authorization_verifier=valid_verifier,
         now=1793966400.0,
     )
     assert task.task_id == "gen-1"
     assert task.requester == "human:owner"
     assert task.scope == ("workspace/project",)
-    assert decision.route == "devassist_local"
+    assert decision.route == "devassist420_local"
     assert decision.gate_auth_id == "gate-auth-1"
 
 
@@ -85,7 +85,7 @@ def test_signature_is_excluded_from_v2_digest():
 def test_missing_gate_verifier_denies_execution():
     _, decision = adapt_genesis_envelope(
         make_envelope(), mode="GHOST", gate_authorization=make_auth(),
-        requested_route="devassist_local", authorization_verifier=None,
+        requested_route="devassist420_local", authorization_verifier=None,
         now=1793966400.0,
     )
     assert decision.route == "deny"
@@ -94,7 +94,7 @@ def test_missing_gate_verifier_denies_execution():
 def test_gate_verifier_false_denies_execution():
     _, decision = adapt_genesis_envelope(
         make_envelope(), mode="GHOST", gate_authorization=make_auth(),
-        requested_route="devassist_local", authorization_verifier=lambda *_: False,
+        requested_route="devassist420_local", authorization_verifier=lambda *_: False,
         now=1793966400.0,
     )
     assert decision.route == "deny"
@@ -106,7 +106,7 @@ def test_gate_verifier_exception_denies_execution():
 
     _, decision = adapt_genesis_envelope(
         make_envelope(), mode="GHOST", gate_authorization=make_auth(),
-        requested_route="devassist_local", authorization_verifier=fail,
+        requested_route="devassist420_local", authorization_verifier=fail,
         now=1793966400.0,
     )
     assert decision.route == "deny"
@@ -117,7 +117,7 @@ def test_genesis_digest_mismatch_rejected():
     value["intent"] = "delete everything"
     with pytest.raises(ContractError, match="digest mismatch"):
         adapt_genesis_envelope(value, mode="GHOST", gate_authorization=make_auth(),
-                               requested_route="devassist_local", now=1793966400.0)
+                               requested_route="devassist420_local", now=1793966400.0)
 
 
 def test_genesis_actor_mismatch_rejected():
@@ -128,14 +128,14 @@ def test_genesis_actor_mismatch_rejected():
     ).hexdigest()
     with pytest.raises(ContractError, match="actor_id"):
         adapt_genesis_envelope(value, mode="GHOST", gate_authorization=make_auth(),
-                               requested_route="devassist_local", now=1793966400.0)
+                               requested_route="devassist420_local", now=1793966400.0)
 
 
 def test_genesis_approval_cannot_replace_gate_authorization():
     with pytest.raises(ContractError, match="approval_id"):
         adapt_genesis_envelope(make_envelope(), mode="GHOST",
                                gate_authorization=make_auth(auth_id="other"),
-                               requested_route="devassist_local", now=1793966400.0)
+                               requested_route="devassist420_local", now=1793966400.0)
 
 
 def test_expired_genesis_approval_denies():
@@ -147,7 +147,7 @@ def test_expired_genesis_approval_denies():
     auth = make_auth(expires_at=1793960000.0)
     _, decision = adapt_genesis_envelope(
         value, mode="GHOST", gate_authorization=auth,
-        requested_route="devassist_local", now=1793966400.0,
+        requested_route="devassist420_local", now=1793966400.0,
     )
     assert decision.route == "deny"
 
@@ -171,4 +171,4 @@ def test_bool_policy_epoch_rejected():
     ).hexdigest()
     with pytest.raises(ContractError, match="policy_epoch"):
         adapt_genesis_envelope(value, mode="GHOST", gate_authorization=make_auth(),
-                               requested_route="devassist_local", now=1793966400.0)
+                               requested_route="devassist420_local", now=1793966400.0)

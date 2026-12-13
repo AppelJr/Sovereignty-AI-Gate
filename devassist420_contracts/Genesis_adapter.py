@@ -11,8 +11,8 @@ import json
 from datetime import datetime
 from typing import Callable, Mapping, Optional
 
-from .common import ContractError, digest
-from .contracts import GateAuthorization, RouteDecision, TaskEnvelope
+from .devassist420_Common import ContractError, digest
+from .devassist420_contract import GateAuthorization, RouteDecision, TaskEnvelope
 from .genesis_bridge import GENESIS_SCHEMA_VERSION, decide_genesis_handoff
 
 _REQUIRED = frozenset({
