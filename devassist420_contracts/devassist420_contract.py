@@ -1,4 +1,4 @@
-"""Gate authorizes. Genesis routes. DevAssist/Runtime execute. Evidence records.
+"""Gate authorizes. Genesis routes. DevAssist420/Runtime execute. Evidence records.
 
 Contracts only. Nothing here executes a tool or grants authority by itself.
 Anything malformed or uncertain resolves to deny or escalate, never allow.
@@ -11,7 +11,7 @@ from typing import Optional
 
 from .common import MODES, ContractError, check_digest, check_nonempty, digest
 
-EXECUTING_ROUTES = ("devassist_local", "runtime_local", "runtime_external")
+EXECUTING_ROUTES = ("devassist420_local", devassist420_contracts.py "runtime_local", "runtime_external")
 ROUTES = EXECUTING_ROUTES + ("deny", "escalate")
 OUTCOMES = ("completed", "failed", "denied")
 
