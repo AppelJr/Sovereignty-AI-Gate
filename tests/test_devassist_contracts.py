@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from devassist_contracts import *  # noqa: F401,F403
+from devassist420_contracts import *  # noqa: F401,F403
 
 D = "sha256:" + "a" * 64
 
@@ -42,7 +42,7 @@ class ContractTests(unittest.TestCase):
             env(mode="ONLINE")
 
     def test_no_auth_denies(self):
-        self.assertEqual(decide_route(env(), None, "devassist_local").route, "deny")
+        self.assertEqual(decide_route(env(), None, "devassist420_local").route, "deny")
 
     def test_expired_mismatched_denied_auth_deny(self):
         for a in (
@@ -53,8 +53,8 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(decide_route(env(), a, "runtime_local").route, "deny")
 
     def test_local_route_allowed_with_auth(self):
-        r = decide_route(env(), auth(), "devassist_local")
-        self.assertEqual((r.route, r.gate_auth_id), ("devassist_local", "a1"))
+        r = decide_route(env(), auth(), "devassist420_local")
+        self.assertEqual((r.route, r.gate_auth_id), ("devassist420_local", "a1"))
 
     def test_ghost_never_external(self):
         r = decide_route(
@@ -92,18 +92,18 @@ class ContractTests(unittest.TestCase):
 
     def test_decision_cannot_exist_without_gate(self):
         with self.assertRaises(ContractError):
-            RouteDecision("d", "t1", "devassist_local", "GHOST", "x")
+            RouteDecision("d", "t1", "devassist420_local", "GHOST", "x")
 
     def test_receipt_rules(self):
         with self.assertRaises(ContractError):
-            ExecutionReceipt("r", "t1", D, "devassist", "completed", "now")
-        ExecutionReceipt("r", "t1", D, "devassist", "failed", "now")
+            ExecutionReceipt("r", "t1", D, "devassist420", "completed", "now")
+        ExecutionReceipt("r", "t1", D, "devassist420", "failed", "now")
 
     def test_lifecycle_chain_and_bindings(self):
         with tempfile.TemporaryDirectory() as d:
             chain = EvidenceChain(Path(d) / "scar.jsonl")
             e = env()
-            rd = decide_route(e, auth(), "devassist_local")
+            rd = decide_route(e, auth(), "devassist420_local")
             rc = ExecutionReceipt("r1", "t1", rd.digest(), "devassist420", "completed", "now", D)
             record_scar(chain, e)
             record_scar(chain, rd)
