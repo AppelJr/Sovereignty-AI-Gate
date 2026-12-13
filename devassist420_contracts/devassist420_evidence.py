@@ -15,8 +15,8 @@ import os
 import time
 from pathlib import Path
 
-from .common import ContractError, canonical
-from .contracts import (
+from .devassist420_Common import ContractError, canonical
+from .devassist420_contract import (
     ExecutionReceipt,
     HumanEscalationEvent,
     RouteDecision,

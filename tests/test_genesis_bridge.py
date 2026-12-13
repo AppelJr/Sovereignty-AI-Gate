@@ -1,5 +1,5 @@
-from devassist_contracts.contracts import GateAuthorization
-from devassist_contracts.genesis_bridge import adapt_genesis_envelope, decide_genesis_handoff
+from devassist420_contracts.devassist420_contract import GateAuthorization
+from devassist420_contracts.genesis_bridge import adapt_genesis_envelope, decide_genesis_handoff
 import hashlib
 import json
 

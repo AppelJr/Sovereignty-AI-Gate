@@ -1,5 +1,6 @@
-from .common import MODES, ContractError, digest
-from .contracts import (
+"""Public API for the canonical DevAssist420 contract package."""
+from .devassist420_Common import MODES, ContractError, digest
+from .devassist420_contract import (
     ExecutionReceipt,
     GateAuthorization,
     HumanEscalationEvent,
@@ -7,7 +8,7 @@ from .contracts import (
     TaskEnvelope,
     decide_route,
 )
-from .evidence import EvidenceChain, record_repmhl_handoff, record_scar
+from .devassist420_evidence import EvidenceChain, record_repmhl_handoff, record_scar
 
 __all__ = [
     "MODES",
