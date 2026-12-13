@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from typing import Any, Callable, Mapping, Optional
 
-from .contracts import GateAuthorization, RouteDecision, TaskEnvelope, decide_route
+from .devassist420_contract import GateAuthorization, RouteDecision, TaskEnvelope, decide_route
 
 GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v2"
 _REQUIRED = frozenset({
