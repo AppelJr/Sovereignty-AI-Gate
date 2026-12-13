@@ -6,7 +6,17 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from devassist420_contracts import *  # noqa: F401,F403
+from devassist420_contracts import (
+    ContractError,
+    EvidenceChain,
+    ExecutionReceipt,
+    GateAuthorization,
+    RouteDecision,
+    TaskEnvelope,
+    decide_route,
+    record_repmhl_handoff,
+    record_scar,
+)
 
 D = "sha256:" + "a" * 64
 
