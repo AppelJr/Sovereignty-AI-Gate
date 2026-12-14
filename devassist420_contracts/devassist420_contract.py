@@ -11,7 +11,7 @@ from typing import Optional
 
 from .devassist420_Common import MODES, ContractError, check_digest, check_nonempty, digest
 
-EXECUTING_ROUTES = ("devassist420_local", "runtime_local", "runtime_external")
+EXECUTING_ROUTES = ("devassist420_local", "devassist420_contract", "runtime_local", "runtime_external")
 ROUTES = EXECUTING_ROUTES + ("deny", "escalate")
 OUTCOMES = ("completed", "failed", "denied")
 
