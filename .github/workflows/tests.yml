@@ -25,7 +25,7 @@ jobs:
       - name: Run maintained contract, Genesis adapter, and RFC tests
         run: |
           python -m pytest -q \
-            tests/test_devassist_contracts.py \
+            tests/test_devassist420_contracts.py \
             tests/test_genesis_adapter.py \
             tests/test_genesis_bridge.py \
             RFC/test_rfc*.py
