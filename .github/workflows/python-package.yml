@@ -19,9 +19,9 @@ jobs:
         python-version: ["3.14"]
 
     steps:
-    - uses: actions/checkout@3df4a4b8f1b3a1d6a2f0fd6cb2b7b70d7a3b3b5c
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@3f5f47e6a9a0c1dcb7ac8f6e3318d20c4f9f3e3b
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
