@@ -65,6 +65,14 @@ def validate_record(record: dict[str, Any]) -> list[str]:
         if record.get("owner_accept", {}).get("required") and not record["owner_accept"].get("granted"):
             messages.append("PASS is prohibited without required scoped owner acceptance")
 
+    owner_gate = next((g for g in gates if g["name"] == "OWNER_ACCEPT"), None)
+    owner_accept = record.get("owner_accept", {})
+    if owner_gate and owner_gate["status"] == "PASS":
+        if owner_accept.get("required") is not True or owner_accept.get("granted") is not True:
+            messages.append("OWNER_ACCEPT gate PASS requires granted scoped owner_accept evidence")
+        if not owner_accept.get("scope") or not owner_accept.get("accepted_by") or not owner_accept.get("accepted_at"):
+            messages.append("OWNER_ACCEPT gate PASS requires scope, accepted_by, and accepted_at")
+
     action = record.get("recovery_action", "NONE")
     owner = record.get("owner_accept", {})
     if action in PROTECTED_ACTIONS:
