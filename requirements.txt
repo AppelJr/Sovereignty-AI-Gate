@@ -13,7 +13,7 @@ liboqs-python>=0.12.0
 
 # ---- Hashing / KDF utilities ----
 pbkdf2>=1.3
-hmac
+# hmac and hashlib are Python standard-library modules; do not install from PyPI.
 
 # ---- Testing ----
 pytest>=9.2.0
