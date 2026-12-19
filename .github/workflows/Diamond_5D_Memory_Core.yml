@@ -45,11 +45,11 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          test "${{ github.actions:-}}" = true
-          test "${{ runner.os:-}}" = Linux
-          case "${{ runner.arch:-}}" in
+          test "${{ github.actions }}" = true
+          test "${{ runner.os }}" = Linux
+          case "${{ runner.arch }}" in
             X64|ARM64) ;;
-            *) echo "Unsupported runner architecture: ${{ runner.arch:-unknown}}" 2>&1; exit 1 ;;
+            *) echo "Unsupported runner architecture: ${{ runner.arch-unknown }}" 2>&1; exit 1 ;;
           esac
           printf 'runner=%s/%s kernel=%s commit=%s\n' "${{ runner.os}}" "${{ runner.arch}}" "$(uname -m)" "${{ github.sha}}"
 
@@ -74,4 +74,4 @@ jobs:
         run: |
           set -Eeuo pipefail
           echo 'DIAMOND_LATTICE_V0_1=PASS'
-          echo "Validated commit: ${{ github.sha}}"
+          echo "Validated commit: ${{ github.sha }}"
