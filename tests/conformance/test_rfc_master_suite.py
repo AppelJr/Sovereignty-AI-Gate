@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from sia.crypto.pqc import generate_mldsa87_keypair, sign_mldsa87, verify_mldsa87
 
 from sia import SovereignAuthority
 from sia.delegation.models import DelegationToken
@@ -58,13 +58,17 @@ def sa() -> SovereignAuthority:
 
 
 @pytest.fixture
-def signing_key() -> Ed25519PrivateKey:
-    return Ed25519PrivateKey.generate()
+def signing_key() -> tuple[bytes, bytes]:
+    return generate_mldsa87_keypair()
 
 
-def _signed_digest(signing_key: Ed25519PrivateKey, digest_hex: str) -> str:
-    """Return a real Ed25519 signature over the raw digest bytes."""
-    return signing_key.sign(bytes.fromhex(digest_hex)).hex()
+def _signed_digest(signing_key: tuple[bytes, bytes], digest_hex: str) -> str:
+    """Return a real ML-DSA-87 signature over the raw BLAKE3-512 digest."""
+    return sign_mldsa87(bytes.fromhex(digest_hex), signing_key[1]).hex()
+
+
+def _verify_digest(signing_key: tuple[bytes, bytes], signature_hex: str, digest_hex: str) -> bool:
+    return verify_mldsa87(bytes.fromhex(digest_hex), bytes.fromhex(signature_hex), signing_key[0])
 
 
 def test_rfc_index_is_contiguous() -> None:
@@ -193,7 +197,7 @@ def test_pipeline_delegation_is_recorded(sa: SovereignAuthority) -> None:
 
 def test_export_hash_and_signature_are_real(
     sa: SovereignAuthority,
-    signing_key: Ed25519PrivateKey,
+    signing_key: tuple[bytes, bytes],
 ) -> None:
     payload = {
         "version": "0.1.0",
@@ -213,15 +217,12 @@ def test_export_hash_and_signature_are_real(
     assert isinstance(bundle, ExportBundle)
     assert bundle.bundle_id == "export-conformance-001"
     assert bundle.payload_hash == hash_object(bundle.payload)
-    signing_key.public_key().verify(
-        bytes.fromhex(bundle.signature),
-        bytes.fromhex(bundle.payload_hash),
-    )
+    assert _verify_digest(signing_key, bundle.signature, bundle.payload_hash)
 
 
 def test_import_hash_and_signature_are_verified_before_load(
     sa: SovereignAuthority,
-    signing_key: Ed25519PrivateKey,
+    signing_key: tuple[bytes, bytes],
 ) -> None:
     payload = {
         "ledger_version": "1.0",
@@ -240,16 +241,13 @@ def test_import_hash_and_signature_are_verified_before_load(
     )
 
     validate_import(bundle)
-    signing_key.public_key().verify(
-        bytes.fromhex(bundle.signature),
-        bytes.fromhex(bundle.payload_hash),
-    )
+    assert _verify_digest(signing_key, bundle.signature, bundle.payload_hash)
     sa.load_import(bundle)
 
 
 def test_import_rejects_payload_hash_mismatch(
     sa: SovereignAuthority,
-    signing_key: Ed25519PrivateKey,
+    signing_key: tuple[bytes, bytes],
 ) -> None:
     payload = {
         "ledger_version": "1.0",
@@ -321,7 +319,7 @@ def test_memory_consent_is_model_scoped(sa: SovereignAuthority) -> None:
 
 def test_end_to_end_authority_pipeline(
     sa: SovereignAuthority,
-    signing_key: Ed25519PrivateKey,
+    signing_key: tuple[bytes, bytes],
 ) -> None:
     """Exercise init → boundary → delegation → memory → export → import → verify."""
     model_id = MODELS[4]
@@ -377,3 +375,10 @@ def test_end_to_end_authority_pipeline(
     assert "delegation.issued" in event_types
     assert "memory.access" in event_types
     assert "import.loaded" in event_types
+
+
+def test_mldsa87_signature_rejects_tampering(signing_key: tuple[bytes, bytes]) -> None:
+    digest = hash_object({"purpose": "tamper-test"})
+    signature = _signed_digest(signing_key, digest)
+    assert _verify_digest(signing_key, signature, digest)
+    assert not _verify_digest(signing_key, signature, hash_object({"purpose": "tampered"}))

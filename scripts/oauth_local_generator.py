@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generate a local Ed25519 OAuth client credential bundle.
+"""Generate a local ML-DSA-87 OAuth client credential bundle.
 
-The private key is written only to oauth-private-key.pem with mode 0600.
-The JSON client descriptor contains public material and a key reference only.
-No network calls, repository writes, or credential logging are performed.
+The public JWK follows RFC 9964 (AKP). The expanded liboqs private key
+is stored only in a mode-0600 local PEM envelope; it is never returned
+in the public descriptor, logged, or written to the repository.
+No network calls are performed.
 """
-
 from __future__ import annotations
 
 import argparse
@@ -16,21 +16,25 @@ import os
 import re
 import stat
 import sys
+import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from blake3 import blake3
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from sia.crypto.pqc import generate_mldsa87_keypair  # noqa: E402
 
 PRIVATE_KEY_NAME = "oauth-private-key.pem"
 CLIENT_NAME = "oauth-client.json"
 PROVENANCE_NAME = "provenance.json"
+ALGORITHM = "ML-DSA-87"
 SERVICE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+PEM_BEGIN = "-----BEGIN ML-DSA-87 PRIVATE KEY-----"
+PEM_END = "-----END ML-DSA-87 PRIVATE KEY-----"
 
 
 def _write_new_file(path: Path, content: bytes, mode: int) -> None:
-    """Create a file without following symlinks or overwriting existing files."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     flags |= getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags, mode)
@@ -47,15 +51,42 @@ def _write_new_file(path: Path, content: bytes, mode: int) -> None:
 
 
 def _json_bytes(document: dict[str, object]) -> bytes:
-    return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    return (json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _jwk_thumbprint(jwk: dict[str, str]) -> str:
+    # RFC 9964 AKP thumbprints use the RFC 7638 JWK thumbprint procedure.
+    required = {"alg": jwk["alg"], "kty": jwk["kty"], "pub": jwk["pub"]}
+    canonical = json.dumps(required, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _b64url(hashlib.sha256(canonical).digest())
+
+
+def _encode_private_key_pem(secret_key: bytes) -> bytes:
+    encoded = base64.b64encode(secret_key).decode("ascii")
+    body = "\n".join(textwrap.wrap(encoded, 64))
+    return f"{PEM_BEGIN}\n{body}\n{PEM_END}\n".encode("ascii")
+
+
+def decode_private_key_pem(data: bytes) -> bytes:
+    try:
+        lines = data.decode("ascii").strip().splitlines()
+    except UnicodeDecodeError as exc:
+        raise ValueError("private key PEM must be ASCII") from exc
+    if len(lines) < 3 or lines[0] != PEM_BEGIN or lines[-1] != PEM_END:
+        raise ValueError("private key PEM label is invalid")
+    try:
+        return base64.b64decode("".join(lines[1:-1]), validate=True)
+    except ValueError as exc:
+        raise ValueError("private key PEM payload is invalid") from exc
 
 
 def generate(service: str, output_dir: Path) -> tuple[Path, Path, Path]:
     if not SERVICE_PATTERN.fullmatch(service):
-        raise ValueError(
-            "service must be 1-128 lowercase ASCII letters, digits, '.', '_' or '-'"
-        )
-
+        raise ValueError("service must be 1-128 lowercase ASCII letters, digits, '.', '_' or '-'")
     output_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if output_dir.is_symlink() or not output_dir.is_dir():
         raise ValueError("output directory must be a real directory, not a symlink")
@@ -65,51 +96,37 @@ def generate(service: str, output_dir: Path) -> tuple[Path, Path, Path]:
     client_path = output_dir / CLIENT_NAME
     provenance_path = output_dir / PROVENANCE_NAME
 
-    private_key = Ed25519PrivateKey.generate()
-    public_key = private_key.public_key()
-    public_bytes = public_key.public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    public_digest = hashlib.sha256(public_bytes).digest()
-    kid = public_digest[:16].hex()
-    public_jwk = {
-        "kty": "OKP",
-        "crv": "Ed25519",
-        "x": base64.urlsafe_b64encode(public_bytes).rstrip(b"=").decode("ascii"),
-    }
-
-    private_pem = private_key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    )
+    public_bytes, secret_bytes = generate_mldsa87_keypair()
+    public_jwk = {"kty": "AKP", "alg": ALGORITHM, "pub": _b64url(public_bytes)}
+    kid = _jwk_thumbprint(public_jwk)
     client_document = {
         "client_id": service,
         "service": service,
-        "algorithm": "Ed25519",
+        "algorithm": ALGORITHM,
         "kid": kid,
         "key_reference": PRIVATE_KEY_NAME,
         "public_key": public_jwk,
     }
     provenance_document = {
-        "schema_version": "1.0",
+        "schema_version": "2.0",
         "event": "credential_generated",
         "service": service,
-        "algorithm": "Ed25519",
+        "algorithm": ALGORITHM,
         "kid": kid,
-        "public_key_sha256": public_digest.hex(),
-        "artifacts": {
-            "client": CLIENT_NAME,
-            "private_key": PRIVATE_KEY_NAME,
-        },
+        "jwk_thumbprint_algorithm": "RFC7638-SHA-256",
+        "hash_algorithm": "BLAKE3-512",
+        "public_key_blake3_512": blake3(public_bytes).hexdigest(length=64),
+        "artifacts": {"client": CLIENT_NAME, "private_key": PRIVATE_KEY_NAME},
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "generator": "scripts/oauth_local_generator.py",
     }
+    provenance_document["provenance_digest_blake3_512"] = blake3(
+        _json_bytes(provenance_document)
+    ).hexdigest(length=64)
 
     created: list[Path] = []
     try:
-        _write_new_file(private_path, private_pem, 0o600)
+        _write_new_file(private_path, _encode_private_key_pem(secret_bytes), 0o600)
         created.append(private_path)
         _write_new_file(client_path, _json_bytes(client_document), 0o600)
         created.append(client_path)
@@ -128,33 +145,22 @@ def generate(service: str, output_dir: Path) -> tuple[Path, Path, Path]:
         os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
-
     return client_path, private_path, provenance_path
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--service", required=True, help="OAuth service identifier")
-    parser.add_argument(
-        "--output-dir",
-        required=True,
-        type=Path,
-        help="directory in which to create the credential bundle",
-    )
+    parser.add_argument("--service", required=True)
+    parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args(argv)
-
     try:
-        client_path, private_path, provenance_path = generate(
-            args.service, args.output_dir
-        )
-    except (OSError, ValueError) as exc:
-        print(f"oauth-local-generator: {exc}", file=sys.stderr)
+        client_path, private_path, provenance_path = generate(args.service, args.output_dir)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"oauth-local-generator: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-
-    # Deliberately print paths only; never print private or public key material.
-    print(f"Generated OAuth client descriptor: {client_path}")
+    print(f"Generated ML-DSA-87 OAuth client descriptor: {client_path}")
     print(f"Generated private key (mode 0600): {private_path}")
-    print(f"Generated provenance record: {provenance_path}")
+    print(f"Generated BLAKE3-512 provenance record: {provenance_path}")
     return 0
 
 
