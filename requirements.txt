@@ -9,7 +9,7 @@ blake3==1.0.11
 argon2-cffi>=23.1.0
 
 # ---- Post-quantum (liboqs bindings) ----
-liboqs-python>=0.12.0
+liboqs-python==0.17.0
 
 # ---- Hashing / KDF utilities ----
 pbkdf2>=1.3
