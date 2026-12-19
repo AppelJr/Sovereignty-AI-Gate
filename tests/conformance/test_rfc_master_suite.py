@@ -14,7 +14,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from sia import SovereignAuthority
 from sia.delegation.models import DelegationToken
-from sia.errors.exceptions import PolicyDeniedError, RegistryDuplicateError
+from sia.errors.exceptions import (
+    ImportError as SIAImportError,
+    PolicyDeniedError,
+    RegistryDuplicateError,
+)
 from sia.export.models import ExportBundle
 from sia.imports.models import ImportBundle
 from sia.imports.validator import validate_import
@@ -261,10 +265,10 @@ def test_import_rejects_payload_hash_mismatch(
         created_at="2026-12-18T00:00:00+00:00",
     )
 
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(SIAImportError) as exc_info:
         validate_import(bundle)
 
-    assert getattr(exc_info.value, "code", None) == "SIA-IMPORT-SCHEMA-INVALID"
+    assert exc_info.value.code == "E4000"
     assert sa.ledger.all_entries()[-1].event_type == "authority.init"
 
 
@@ -315,7 +319,10 @@ def test_memory_consent_is_model_scoped(sa: SovereignAuthority) -> None:
         sa.read_memory(record.record_id, MODELS[2])
 
 
-def test_end_to_end_authority_pipeline(sa: SovereignAuthority) -> None:
+def test_end_to_end_authority_pipeline(
+    sa: SovereignAuthority,
+    signing_key: Ed25519PrivateKey,
+) -> None:
     """Exercise init → boundary → delegation → memory → export → import → verify."""
     model_id = MODELS[4]
     sa.register_boundary(
@@ -347,18 +354,20 @@ def test_end_to_end_authority_pipeline(sa: SovereignAuthority) -> None:
         "records": [{"event": "e2e"}],
     }
     payload_hash = hash_object(payload)
-    # The integration path uses a non-empty signature field only because the
-    # current ImportBundle loader does not perform signature verification.
-    # Cryptographic verification is covered separately by the signed-bundle test.
+    signature = _signed_digest(signing_key, payload_hash)
     imported = ImportBundle(
         bundle_id="import-e2e",
         created_by="user:e2e-source",
         payload=payload,
         payload_hash=payload_hash,
-        signature="signature-verification-is-external",
+        signature=signature,
         created_at="2026-12-18T00:00:00+00:00",
     )
     validate_import(imported)
+    signing_key.public_key().verify(
+        bytes.fromhex(imported.signature),
+        bytes.fromhex(imported.payload_hash),
+    )
     sa.load_import(imported)
     sa.verify_ledger()
 
