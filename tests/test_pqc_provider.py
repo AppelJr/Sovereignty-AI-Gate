@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+import oqs
 from blake3 import blake3
 
 from sia.utils.canonical import canonical_bytes
@@ -10,7 +11,7 @@ from sia.crypto.pqc import (
     blake3_512, decapsulate_mlkem768, encapsulate_mlkem768,
     generate_mldsa87_keypair, generate_mlkem768_keypair,
     generate_slh_dsa_keypair, sign_mldsa87, sign_slh_dsa,
-    verify_mldsa87, verify_slh_dsa,
+    verify_mldsa87, verify_slh_dsa, SLH_DSA_PARAMETER_SETS,
 )
 
 
@@ -54,8 +55,10 @@ def test_slh_dsa_requires_explicit_fips205_parameter_set():
         generate_slh_dsa_keypair("SLH-DSA")
 
 
-def test_slh_dsa_sha2_256f_sign_verify_and_tamper_rejection():
-    algorithm = "SLH-DSA-SHA2-256f"
+def test_slh_dsa_fips205_enabled_parameter_set_sign_verify_and_tamper_rejection():
+    available = sorted(SLH_DSA_PARAMETER_SETS.intersection(oqs.get_enabled_sig_mechanisms()))
+    assert available, "liboqs runtime exposes no enabled FIPS 205 SLH-DSA parameter set"
+    algorithm = available[0]
     public_key, secret_key = generate_slh_dsa_keypair(algorithm)
     message = b"Sovereignty SLH-DSA FIPS 205 conformance"
     signature = sign_slh_dsa(algorithm, message, secret_key)

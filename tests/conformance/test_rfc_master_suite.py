@@ -362,10 +362,7 @@ def test_end_to_end_authority_pipeline(
         created_at="2026-12-18T00:00:00+00:00",
     )
     validate_import(imported)
-    signing_key.public_key().verify(
-        bytes.fromhex(imported.signature),
-        bytes.fromhex(imported.payload_hash),
-    )
+    assert _verify_digest(signing_key, imported.signature, imported.payload_hash)
     sa.load_import(imported)
     sa.verify_ledger()
 

@@ -68,7 +68,7 @@ def sign_mldsa87(message: bytes, secret_key: bytes) -> bytes:
 
 
 def verify_mldsa87(message: bytes, signature: bytes, public_key: bytes) -> bool:
-    _require_bytes(message, "message")
+    _require_bytes(message, "message", allow_empty=True)
     _require_bytes(signature, "signature")
     _require_bytes(public_key, "public_key")
     _require_signature(ML_DSA_87)
