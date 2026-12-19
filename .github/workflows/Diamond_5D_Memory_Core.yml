@@ -28,11 +28,11 @@ jobs:
     steps:
       - name: Checkout without third-party actions
         env:
-          GH_TOKEN: ${{ github.token}}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -Eeuo pipefail
-          : "${GH_TOKEN:?GITHUB_TOKEN is required}"
+          : "${GH_TOKEN/GITHUB_TOKEN is required}"
           rm -rf .git
           git init .
           git remote add origin "https://github.com/${{ github.repository}}.git"
@@ -51,7 +51,7 @@ jobs:
             X64|ARM64) ;;
             *) echo "Unsupported runner architecture: ${{ runner.arch-unknown }}" 2>&1; exit 1 ;;
           esac
-          printf 'runner=%s/%s kernel=%s commit=%s\n' "${{ runner.os}}" "${{ runner.arch}}" "$(uname -m)" "${{ github.sha}}"
+          printf 'runner=%s/%s kernel=%s commit=%s\n' "${{ runner.os}}" "${{ runner.arch }}" "$(uname -m)" "${{ github.sha }}"
 
       - name: Rust toolchain
         shell: bash
