@@ -30,9 +30,9 @@ def _require_kem(algorithm: str) -> None:
         raise PQCProviderUnavailable(f"required KEM algorithm unavailable: {algorithm}")
 
 
-def _require_bytes(value: bytes, name: str) -> None:
-    if not isinstance(value, bytes) or not value:
-        raise ValueError(f"{name} must be non-empty bytes")
+def _require_bytes(value: bytes, name: str, *, allow_empty: bool = False) -> None:
+    if not isinstance(value, bytes) or (not allow_empty and not value):
+        raise ValueError(f"{name} must be bytes" if allow_empty else f"{name} must be non-empty bytes")
 
 
 def _require_length(value: bytes, expected: int, name: str) -> None:
@@ -41,7 +41,7 @@ def _require_length(value: bytes, expected: int, name: str) -> None:
 
 
 def blake3_512(data: bytes) -> bytes:
-    _require_bytes(data, "data")
+    _require_bytes(data, "data", allow_empty=True)
     return blake3(data).digest(length=64)
 
 
@@ -56,7 +56,7 @@ def generate_mldsa87_keypair() -> tuple[bytes, bytes]:
 
 
 def sign_mldsa87(message: bytes, secret_key: bytes) -> bytes:
-    _require_bytes(message, "message")
+    _require_bytes(message, "message", allow_empty=True)
     _require_bytes(secret_key, "secret_key")
     _require_signature(ML_DSA_87)
     with oqs.Signature(ML_DSA_87) as probe:

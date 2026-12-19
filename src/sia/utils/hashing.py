@@ -27,7 +27,7 @@ def hash_hex(data: bytes) -> str:
 def canonical_hash(obj: Any, *, domain: str = DEFAULT_DOMAIN) -> str:
     if not isinstance(domain, str) or not domain:
         raise ValueError("hash domain must be a non-empty string")
-    return hash_hex(domain.encode("utf-8") + b"\\x00" + canonical_bytes(obj))
+    return hash_hex(domain.encode("utf-8") + b"\x00" + canonical_bytes(obj))
 
 
 def hash_object(obj: Any) -> str:
@@ -41,4 +41,4 @@ def chain_hash(previous_hash: str, entry: Any, *, domain: str = DEFAULT_DOMAIN) 
         bytes.fromhex(previous_hash)
     except ValueError as exc:
         raise ValueError("previous_hash must be hexadecimal") from exc
-    return hash_hex(domain.encode("utf-8") + b"\\x00" + previous_hash.encode("ascii") + b"\\x00" + canonical_bytes(entry))
+    return hash_hex(domain.encode("utf-8") + b"\x00" + previous_hash.encode("ascii") + b"\x00" + canonical_bytes(entry))

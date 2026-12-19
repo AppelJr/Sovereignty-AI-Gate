@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import pytest
+from blake3 import blake3
+
+from sia.utils.canonical import canonical_bytes
+from sia.utils.hashing import hash_object
 
 from sia.crypto.pqc import (
     blake3_512, decapsulate_mlkem768, encapsulate_mlkem768,
@@ -57,3 +61,16 @@ def test_slh_dsa_sha2_256f_sign_verify_and_tamper_rejection():
     signature = sign_slh_dsa(algorithm, message, secret_key)
     assert verify_slh_dsa(algorithm, message, signature, public_key)
     assert not verify_slh_dsa(algorithm, message + b"!", signature, public_key)
+
+
+def test_mldsa87_accepts_empty_message_without_fallback():
+    public_key, secret_key = generate_mldsa87_keypair()
+    signature = sign_mldsa87(b"", secret_key)
+    assert verify_mldsa87(b"", signature, public_key)
+
+
+def test_sia_object_hash_is_domain_separated_blake3_512():
+    value = {"unicode": "café", "sequence": [1, 2, 3]}
+    expected = blake3(b"SIA_ARTIFACT\\x00" + canonical_bytes(value)).hexdigest(length=64)
+    assert hash_object(value) == expected
+    assert len(hash_object(value)) == 128
