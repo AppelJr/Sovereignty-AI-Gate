@@ -405,6 +405,7 @@ class SovereignAuthority:
         bundle: ImportBundle,
     ) -> AuthorizationDecision:
         self._require_initialized()
+        self._require_operation_binding(request, "IMPORT_ARCHIVE", bundle.bundle_id, bundle.to_dict())
         decision = self.authorize_operation(request)
         if decision.allowed:
             self._load_import(bundle)
@@ -448,6 +449,10 @@ class SovereignAuthority:
           9. Return ``(decision, result)``.
         """
         self._require_initialized()
+        self._require_operation_binding(request, "EXECUTE_TOOL", tool_name, {
+            "tool_name": tool_name, "args": list(args), "input_hash": input_hash,
+            "requester": requester, "runtime_version": runtime_version,
+        })
         request_id = str(uuid4())
         timestamp = datetime.now(timezone.utc).isoformat()
         identity_id = (
@@ -606,6 +611,9 @@ class SovereignAuthority:
                 f"the provider being executed ({provider.provider_id!r}). "
                 "Build the OperationRequest with the same provider_id."
             )
+        self._require_operation_binding(request, "CALL_PROVIDER", provider.provider_id, {
+            "provider_id": provider.provider_id, "record_ids": list(record_ids), "model_id": request.model_id,
+        })
 
         context = RequestContext.create(
             request_id=str(uuid4()),
@@ -646,7 +654,7 @@ class SovereignAuthority:
             decision,
             provider_id=provider.provider_id,
             memory_records=[
-                self.read_memory(record_id, provider.provider_id)
+                self._read_memory(record_id, provider.provider_id)
                 for record_id in record_ids
             ],
         )
