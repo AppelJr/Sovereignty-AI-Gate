@@ -22,6 +22,7 @@ from sia.authority_adapters import (
     PolicyAdapter,
     VaultAdapter,
 )
+from sia.gateone_receipt import GateOneCliReceiptVerifier
 from sia.authority_gate import (
     AIProvider,
     AuthorizationDecision,
@@ -50,10 +51,11 @@ __version__ = "0.1.0"
 
 class SovereignAuthority:
     """
-    Top-level Sovereignty AI Gate authority instance.
+    Top-level Sovereignty AI Gate downstream policy-enforcement instance.
 
-    This class is the single entry point for all authority operations.
-    All actions are recorded to the audit ledger.
+    GateOne issues final authorization. This class consumes and verifies the
+    task-bound GateOne receipt, applies local capability/policy checks, and
+    records downstream enforcement evidence. It does not mint Gate authority.
 
     Usage::
 
@@ -66,6 +68,7 @@ class SovereignAuthority:
         self,
         owner_id: str,
         policy: dict[str, Any] | None = None,
+        gateone_receipt_verifier: Any | None = None,
     ) -> None:
         self._owner_id = owner_id
         self._initialized = False
@@ -94,6 +97,7 @@ class SovereignAuthority:
             capability_verifier=CapabilityAdapter(),
             policy=PolicyAdapter(self._policy),
             evidence=self._authority_evidence,
+            gateone_receipt_verifier=gateone_receipt_verifier or GateOneCliReceiptVerifier(),
         )
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
