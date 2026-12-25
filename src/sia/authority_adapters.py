@@ -282,6 +282,12 @@ class EvidenceLedgerAdapter(Evidence):
                 "audit_required": decision.audit_required,
                 "resource_id": request.resource_id,
                 "provider_id": request.provider_id,
+                "gateone_authorization_id": request.metadata.get("gateone_claims", {}).get("authorization_id"),
+                "gateone_task_id": request.metadata.get("gateone_claims", {}).get("task_id"),
+                "gateone_task_digest": request.metadata.get("gateone_claims", {}).get("task_digest"),
+                "gateone_signature_verified": request.metadata.get("gateone_claims", {}).get("signature_verified", False),
+                "gateone_hash_algorithm": request.metadata.get("gateone_claims", {}).get("hash_algorithm"),
+                "gateone_signature_algorithm": request.metadata.get("gateone_claims", {}).get("signature_algorithm"),
             },
         )
         return event.sequence
