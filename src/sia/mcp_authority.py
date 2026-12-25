@@ -147,14 +147,28 @@ class WorkspaceExecutor:
 
 
 class MCPAuthorityAdapter:
-    """Translate MCP tool calls into governed authority operations."""
+    """Translate MCP tool calls into GateOne-authorized downstream operations."""
 
+    _GATEONE_ARGUMENTS = {
+        "task_id",
+        "task_digest",
+        "task_envelope",
+        "task_payload",
+        "gateone_receipt",
+    }
+    _GATEONE_PROPERTIES = {
+        "task_id": {"type": "string"},
+        "task_digest": {"type": "string", "pattern": "^[0-9a-f]{128}$"},
+        "task_envelope": {"type": "object"},
+        "task_payload": {"type": "object"},
+        "gateone_receipt": {"type": "object"},
+    }
     _TOOL_ARGUMENTS = {
         "sovereignty_status": set(),
-        "workspace_list": {"path"},
-        "workspace_read": {"path"},
-        "workspace_analyze": {"path"},
-        "workspace_repo_status": set(),
+        "workspace_list": {"path"} | _GATEONE_ARGUMENTS,
+        "workspace_read": {"path"} | _GATEONE_ARGUMENTS,
+        "workspace_analyze": {"path"} | _GATEONE_ARGUMENTS,
+        "workspace_repo_status": set(_GATEONE_ARGUMENTS),
     }
     _WORKSPACE_OPERATIONS = {
         "workspace_list": ProtectedOperation.WORKSPACE_LIST,
@@ -194,29 +208,33 @@ class MCPAuthorityAdapter:
         return authority
 
     def tools(self) -> list[dict[str, Any]]:
+        gateone_required = sorted(self._GATEONE_ARGUMENTS)
+        gateone_properties = dict(self._GATEONE_PROPERTIES)
         return [
             self._tool("sovereignty_status", "Report local server security boundaries.", {}),
             self._tool(
                 "workspace_list",
-                "List non-hidden, non-sensitive files in the local workspace.",
-                {"path": {"type": "string", "description": "Optional relative directory."}},
+                "List non-hidden, non-sensitive workspace files. Requires a GateOne-signed Genesis v3 authorization receipt.",
+                {**gateone_properties, "path": {"type": "string", "description": "Optional relative directory."}},
+                required=gateone_required,
             ),
             self._tool(
                 "workspace_read",
-                "Read a bounded UTF-8 text file from the local workspace.",
-                {"path": {"type": "string", "description": "Required relative file path."}},
-                required=["path"],
+                "Read a bounded UTF-8 text file. Requires a GateOne-signed Genesis v3 authorization receipt.",
+                {**gateone_properties, "path": {"type": "string", "description": "Required relative file path."}},
+                required=[*gateone_required, "path"],
             ),
             self._tool(
                 "workspace_analyze",
-                "Produce read-only syntax and whitespace diagnostics for a workspace file.",
-                {"path": {"type": "string", "description": "Required relative file path."}},
-                required=["path"],
+                "Produce read-only diagnostics. Requires a GateOne-signed Genesis v3 authorization receipt.",
+                {**gateone_properties, "path": {"type": "string", "description": "Required relative file path."}},
+                required=[*gateone_required, "path"],
             ),
             self._tool(
                 "workspace_repo_status",
-                "Report bounded repository status without exposing shell access.",
-                {},
+                "Report bounded repository status. Requires a GateOne-signed Genesis v3 authorization receipt.",
+                gateone_properties,
+                required=gateone_required,
             ),
         ]
 
@@ -253,6 +271,21 @@ class MCPAuthorityAdapter:
                 }
             )
 
+        missing_gateone = self._GATEONE_ARGUMENTS - set(arguments)
+        if missing_gateone:
+            return MCPCallResult(
+                {
+                    "decision": "GATEONE_RECEIPT_REQUIRED",
+                    "missing_fields": sorted(missing_gateone),
+                    "execution_performed": False,
+                },
+                is_error=True,
+            )
+
+        operation_input = {
+            key: value for key, value in arguments.items()
+            if key not in self._GATEONE_ARGUMENTS
+        }
         trust_resolution_failed = False
         identity = None
         capability = None
@@ -282,16 +315,22 @@ class MCPAuthorityAdapter:
             parent_capability = None
             trust_resolution_failed = True
 
+        resource_id = self._resource_id(name, operation_input)
         request = OperationRequest(
             operation=self._WORKSPACE_OPERATIONS[name],
             identity=identity,
             capability=capability,
             parent_capability=parent_capability,
             requester_id=identity.identity_id if identity is not None else "",
-            resource_id=self._resource_id(name, arguments),
+            resource_id=resource_id,
             metadata={
                 "tool_name": name,
-                "arguments": dict(arguments),
+                "operation_input": operation_input,
+                "task_id": arguments.get("task_id"),
+                "task_digest": arguments.get("task_digest"),
+                "task_envelope": arguments.get("task_envelope"),
+                "task_payload": arguments.get("task_payload"),
+                "gateone_receipt": arguments.get("gateone_receipt"),
                 "trust_resolution_failed": trust_resolution_failed,
             },
         )
@@ -311,7 +350,7 @@ class MCPAuthorityAdapter:
             )
             return MCPCallResult(denial, is_error=True)
         try:
-            payload = self.workspace_executor.execute(name, arguments)
+            payload = self.workspace_executor.execute(name, operation_input)
         except (OSError, UnicodeDecodeError, ValueError) as error:
             failure = self._decision_payload(
                 request_id=request_id,
@@ -367,4 +406,8 @@ class MCPAuthorityAdapter:
             "trust_resolution_failed": bool(
                 request.metadata.get("trust_resolution_failed", False)
             ),
+            "gateone_authorization_id": request.metadata.get("gateone_claims", {}).get("authorization_id"),
+            "gateone_task_id": request.metadata.get("gateone_claims", {}).get("task_id"),
+            "gateone_task_digest": request.metadata.get("gateone_claims", {}).get("task_digest"),
+            "gateone_signature_verified": request.metadata.get("gateone_claims", {}).get("signature_verified", False),
         }
