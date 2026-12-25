@@ -126,6 +126,18 @@ class SovereignAuthority:
             actor_id=self._owner_id, version=__version__
         )
 
+    @staticmethod
+    def _require_operation_binding(
+        request: OperationRequest,
+        operation_name: str,
+        resource_id: str,
+        expected_input: dict[str, Any],
+    ) -> None:
+        if request.operation_name != operation_name or request.resource_id != resource_id:
+            raise ValueError("GateOne request does not bind the exact operation and resource")
+        if request.metadata.get("operation_input") != expected_input:
+            raise ValueError("GateOne task payload does not bind the exact operation input")
+
     def _require_initialized(self) -> None:
         if not self._initialized:
             raise NotInitializedError()
@@ -220,8 +232,9 @@ class SovereignAuthority:
         scope: list[str],
     ) -> AuthorizationDecision:
         self._require_initialized()
-        if request.operation_name != "REGISTER_BOUNDARY" or request.resource_id != boundary_id:
-            raise ValueError("GateOne request must bind REGISTER_BOUNDARY to the exact boundary ID")
+        self._require_operation_binding(request, "REGISTER_BOUNDARY", boundary_id, {
+            "boundary_id": boundary_id, "model_id": model_id, "boundary_type": boundary_type, "scope": scope,
+        })
         decision = self.authorize_operation(request)
         if decision.allowed:
             self._register_boundary(boundary_id, model_id, boundary_type, scope)
@@ -260,8 +273,9 @@ class SovereignAuthority:
         parent_scope: list[str] | None = None,
     ) -> tuple[AuthorizationDecision, DelegationToken | None]:
         self._require_initialized()
-        if request.operation_name != "ISSUE_DELEGATION" or request.resource_id != token.token_id:
-            raise ValueError("GateOne request must bind ISSUE_DELEGATION to the exact token ID")
+        self._require_operation_binding(request, "ISSUE_DELEGATION", token.token_id, {
+            "token": token.to_dict(), "parent_scope": parent_scope,
+        })
         decision = self.authorize_operation(request)
         if not decision.allowed:
             return decision, None
@@ -273,8 +287,7 @@ class SovereignAuthority:
         token_id: str,
     ) -> AuthorizationDecision:
         self._require_initialized()
-        if request.operation_name != "REVOKE_DELEGATION" or request.resource_id != token_id:
-            raise ValueError("GateOne request must bind REVOKE_DELEGATION to the exact token ID")
+        self._require_operation_binding(request, "REVOKE_DELEGATION", token_id, {"token_id": token_id})
         decision = self.authorize_operation(request)
         if decision.allowed:
             self._revoke_delegation(token_id)
@@ -300,6 +313,7 @@ class SovereignAuthority:
         record: MemoryRecord,
     ) -> AuthorizationDecision:
         self._require_initialized()
+        self._require_operation_binding(request, "WRITE_MEMORY", record.record_id, record.to_dict())
         decision = self.authorize_operation(request)
         if decision.allowed:
             self._store_memory(record)
@@ -328,6 +342,9 @@ class SovereignAuthority:
         requesting_model_id: str,
     ) -> tuple[AuthorizationDecision, MemoryRecord | None]:
         self._require_initialized()
+        self._require_operation_binding(request, "READ_MEMORY", record_id, {
+            "record_id": record_id, "requesting_model_id": requesting_model_id,
+        })
         decision = self.authorize_operation(request)
         if not decision.allowed:
             return decision, None
@@ -366,6 +383,9 @@ class SovereignAuthority:
         signature: str,
     ) -> tuple[AuthorizationDecision, ExportBundle | None]:
         self._require_initialized()
+        self._require_operation_binding(request, "EXPORT_ARCHIVE", bundle_id, {
+            "bundle_id": bundle_id, "payload_hash": payload_hash, "signature": signature,
+        })
         decision = self.authorize_operation(request)
         if not decision.allowed:
             return decision, None
