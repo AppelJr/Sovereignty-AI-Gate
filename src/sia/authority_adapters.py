@@ -103,6 +103,9 @@ class CapabilityAdapter:
         ProtectedOperation.WORKSPACE_READ: frozenset({"workspace.read"}),
         ProtectedOperation.WORKSPACE_ANALYZE: frozenset({"workspace.analyze"}),
         ProtectedOperation.WORKSPACE_REPO_STATUS: frozenset({"workspace.repo_status"}),
+        ProtectedOperation.REGISTER_BOUNDARY: frozenset({"boundary.register"}),
+        ProtectedOperation.ISSUE_DELEGATION: frozenset({"delegation.issue"}),
+        ProtectedOperation.REVOKE_DELEGATION: frozenset({"delegation.revoke"}),
     }
 
     def adapt(self, capability: Any | None) -> CapabilityRecord | None:
