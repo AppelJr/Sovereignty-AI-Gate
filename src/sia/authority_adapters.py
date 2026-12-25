@@ -317,11 +317,7 @@ class VaultAdapter:
         self._root_of_trust = root_of_trust
         self._chain = MemoryChain()
 
-    @property
-    def chain(self) -> MemoryChain:
-        return self._chain
-
-    def record_memory(
+    def _record_memory(
         self,
         record: MemoryRecord,
         *,
