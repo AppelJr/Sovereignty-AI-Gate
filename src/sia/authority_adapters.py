@@ -103,6 +103,9 @@ class CapabilityAdapter:
         ProtectedOperation.WORKSPACE_READ: frozenset({"workspace.read"}),
         ProtectedOperation.WORKSPACE_ANALYZE: frozenset({"workspace.analyze"}),
         ProtectedOperation.WORKSPACE_REPO_STATUS: frozenset({"workspace.repo_status"}),
+        ProtectedOperation.REGISTER_BOUNDARY: frozenset({"boundary.register"}),
+        ProtectedOperation.ISSUE_DELEGATION: frozenset({"delegation.issue"}),
+        ProtectedOperation.REVOKE_DELEGATION: frozenset({"delegation.revoke"}),
     }
 
     def adapt(self, capability: Any | None) -> CapabilityRecord | None:
@@ -282,6 +285,12 @@ class EvidenceLedgerAdapter(Evidence):
                 "audit_required": decision.audit_required,
                 "resource_id": request.resource_id,
                 "provider_id": request.provider_id,
+                "gateone_authorization_id": request.metadata.get("gateone_claims", {}).get("authorization_id"),
+                "gateone_task_id": request.metadata.get("gateone_claims", {}).get("task_id"),
+                "gateone_task_digest": request.metadata.get("gateone_claims", {}).get("task_digest"),
+                "gateone_signature_verified": request.metadata.get("gateone_claims", {}).get("signature_verified", False),
+                "gateone_hash_algorithm": request.metadata.get("gateone_claims", {}).get("hash_algorithm"),
+                "gateone_signature_algorithm": request.metadata.get("gateone_claims", {}).get("signature_algorithm"),
             },
         )
         return event.sequence
@@ -308,11 +317,7 @@ class VaultAdapter:
         self._root_of_trust = root_of_trust
         self._chain = MemoryChain()
 
-    @property
-    def chain(self) -> MemoryChain:
-        return self._chain
-
-    def record_memory(
+    def _record_memory(
         self,
         record: MemoryRecord,
         *,

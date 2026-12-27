@@ -29,7 +29,9 @@ This repository is offline-first and provider-neutral in implementation. Dashboa
 
 ---
 
-Sovereignty AI Gate is a **user-rooted authority framework** for AI governance.
+Sovereignty AI Gate is the **downstream policy-enforcement consumer** in the Sovereignty stack.
+**GateOne is the sole final authorization issuer.** SIA verifies GateOne's task-bound receipt, applies local identity/capability/policy checks, and records downstream enforcement evidence. Its local `AuthorizationDecision` is not a new Gate authority grant.
+
 It is built to be **offline-first, deterministic, auditable, and enforceable**.
 
 This project is serious by design:
@@ -64,6 +66,27 @@ Compliance note: this repository targets defense-grade engineering rigor, but no
 - No backdoors.
 - No fake demos or non-functional flows presented as real.
 - No implicit network behavior in core local workflows.
+
+## GateOne authorization integration
+
+Every protected SIA MCP workspace operation requires:
+- A Genesis v3 task envelope with raw 128-character BLAKE3-512 digest.
+- The exact task payload, including operation, target, capability ID, scope, and operation input.
+- A GateOne v2 authorization receipt signed with ML-DSA-87.
+- A one-time receipt audience of `sovereignty-ai-gate`.
+
+`GateOneCliReceiptVerifier` invokes the existing GateOne `scripts/verify_authorization_receipt.py` CLI. SIA does not implement a second ML-DSA verifier. It fails closed when the GateOne checkout, trusted public key, replay database, or liboqs installation is unavailable.
+
+Trusted local provisioning must configure:
+- `GATEONE_REPO_ROOT`
+- `GATEONE_MLDSA87_PUBLIC_KEY_B64`
+- `GATEONE_TRUST_DB_PATH`
+- `OQS_INSTALL_PATH`
+- Optional `GATEONE_RECEIPT_VERIFIER_PATH` and `GATEONE_PYTHON`
+
+These values are process configuration, never MCP arguments. The MCP `sovereignty_status` tool remains a read-only status query; protected workspace tools require the GateOne fields in their input schema.
+
+Direct unguarded boundary, delegation, memory, export, and import mutation helpers are private implementation methods. Public operation paths use GateOne-authorized wrappers. The registry view is read-only.
 
 ## Provider and Platform Policy
 

@@ -93,7 +93,7 @@ def test_five_model_slots_are_independent(sa: SovereignAuthority) -> None:
         boundary_id = f"boundary-model-{index:02d}"
         record_id = f"memory-model-{index:02d}"
 
-        sa.register_boundary(
+        sa._register_boundary(
             boundary_id,
             model_id,
             "creator",
@@ -104,9 +104,9 @@ def test_five_model_slots_are_independent(sa: SovereignAuthority) -> None:
             model_id=model_id,
             content={"slot": index, "text": f"isolated-{index}"},
         )
-        sa.store_memory(record)
+        sa._store_memory(record)
 
-        fetched = sa.read_memory(record_id, model_id)
+        fetched = sa._read_memory(record_id, model_id)
         assert fetched.record_id == record_id
         assert fetched.model_id == model_id
         assert fetched.content == record.content
@@ -119,7 +119,7 @@ def test_five_model_slots_are_independent(sa: SovereignAuthority) -> None:
 def test_all_ten_surfaces_register_boundaries(sa: SovereignAuthority) -> None:
     for index, surface in enumerate(SIA_SURFACES):
         model_id = MODELS[index % len(MODELS)]
-        sa.register_boundary(
+        sa._register_boundary(
             f"boundary-surface-{index:02d}",
             model_id,
             "creator",
@@ -137,7 +137,7 @@ def test_all_ten_surfaces_register_boundaries(sa: SovereignAuthority) -> None:
 def test_duplicate_boundary_rejection_preserves_good_state(
     sa: SovereignAuthority,
 ) -> None:
-    sa.register_boundary(
+    sa._register_boundary(
         "boundary-good",
         MODELS[0],
         "creator",
@@ -157,7 +157,7 @@ def test_duplicate_boundary_rejection_preserves_good_state(
     before_ledger_length = len(sa.ledger)
 
     with pytest.raises(RegistryDuplicateError):
-        sa.register_boundary(
+        sa._register_boundary(
             "boundary-good",
             MODELS[1],
             "reader",
@@ -187,7 +187,7 @@ def test_pipeline_delegation_is_recorded(sa: SovereignAuthority) -> None:
         grantee_id=MODELS[3],
         scope=["memory.read"],
     )
-    issued = sa.issue_delegation(token)
+    issued = sa._issue_delegation(token)
 
     assert issued.token_id == token.token_id
     assert issued.grantee_id == MODELS[3]
@@ -207,7 +207,7 @@ def test_export_hash_and_signature_are_real(
     payload_hash = hash_object(payload)
     signature = _signed_digest(signing_key, payload_hash)
 
-    bundle = sa.create_export(
+    bundle = sa._create_export(
         "export-conformance-001",
         payload,
         payload_hash,
@@ -242,7 +242,7 @@ def test_import_hash_and_signature_are_verified_before_load(
 
     validate_import(bundle)
     assert _verify_digest(signing_key, bundle.signature, bundle.payload_hash)
-    sa.load_import(bundle)
+    sa._load_import(bundle)
 
 
 def test_import_rejects_payload_hash_mismatch(
@@ -272,7 +272,7 @@ def test_import_rejects_payload_hash_mismatch(
 
 def test_ledger_grows_once_per_boundary_event(sa: SovereignAuthority) -> None:
     initial = len(sa.ledger)
-    sa.register_boundary(
+    sa._register_boundary(
         "boundary-ledger-growth",
         MODELS[1],
         "reader",
@@ -283,7 +283,7 @@ def test_ledger_grows_once_per_boundary_event(sa: SovereignAuthority) -> None:
 
 
 def test_pipeline_ledger_verifies(sa: SovereignAuthority) -> None:
-    sa.register_boundary(
+    sa._register_boundary(
         "boundary-ledger-verify",
         MODELS[2],
         "delegate",
@@ -306,15 +306,15 @@ def test_memory_consent_is_model_scoped(sa: SovereignAuthority) -> None:
         content={"classification": "owner-scoped"},
         consent=[MODELS[1]],
     )
-    sa.store_memory(record)
+    sa._store_memory(record)
 
-    assert sa.read_memory(record.record_id, MODELS[0]).record_id == record.record_id
-    assert sa.read_memory(record.record_id, MODELS[1]).record_id == record.record_id
+    assert sa._read_memory(record.record_id, MODELS[0]).record_id == record.record_id
+    assert sa._read_memory(record.record_id, MODELS[1]).record_id == record.record_id
 
     from sia.errors.exceptions import MemoryConsentDeniedError
 
     with pytest.raises(MemoryConsentDeniedError):
-        sa.read_memory(record.record_id, MODELS[2])
+        sa._read_memory(record.record_id, MODELS[2])
 
 
 def test_end_to_end_authority_pipeline(
@@ -323,13 +323,13 @@ def test_end_to_end_authority_pipeline(
 ) -> None:
     """Exercise init → boundary → delegation → memory → export → import → verify."""
     model_id = MODELS[4]
-    sa.register_boundary(
+    sa._register_boundary(
         "boundary-e2e",
         model_id,
         "creator",
         scope=MEMORY_SCOPE,
     )
-    sa.issue_delegation(
+    sa._issue_delegation(
         DelegationToken(
             token_id="delegation-e2e",
             grantor_id=OWNER_ID,
@@ -337,14 +337,14 @@ def test_end_to_end_authority_pipeline(
             scope=["memory.read"],
         )
     )
-    sa.store_memory(
+    sa._store_memory(
         MemoryRecord(
             record_id="memory-e2e",
             model_id=model_id,
             content={"text": "pipeline"},
         )
     )
-    assert sa.read_memory("memory-e2e", model_id).content == {"text": "pipeline"}
+    assert sa._read_memory("memory-e2e", model_id).content == {"text": "pipeline"}
 
     payload = {
         "ledger_version": "1.0",
@@ -363,7 +363,7 @@ def test_end_to_end_authority_pipeline(
     )
     validate_import(imported)
     assert _verify_digest(signing_key, imported.signature, imported.payload_hash)
-    sa.load_import(imported)
+    sa._load_import(imported)
     sa.verify_ledger()
 
     event_types = [entry.event_type for entry in sa.ledger.all_entries()]

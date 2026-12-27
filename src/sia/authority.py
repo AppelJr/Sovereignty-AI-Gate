@@ -8,6 +8,7 @@ import/export, and conformance harness.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from copy import deepcopy
 from typing import Any, Sequence
 from uuid import uuid4
 
@@ -22,6 +23,7 @@ from sia.authority_adapters import (
     PolicyAdapter,
     VaultAdapter,
 )
+from sia.gateone_receipt import GateOneCliReceiptVerifier
 from sia.authority_gate import (
     AIProvider,
     AuthorizationDecision,
@@ -48,12 +50,29 @@ from sia.tools.models import _issue_tool_execution_context
 __version__ = "0.1.0"
 
 
+class BoundaryRegistryView:
+    """Read-only view of registered boundaries; mutations require GateOne."""
+
+    def __init__(self, registry: BoundaryRegistry) -> None:
+        self._registry = registry
+
+    def get(self, boundary_id: str):
+        return deepcopy(self._registry.get(boundary_id))
+
+    def list_active(self):
+        return deepcopy(self._registry.list_active())
+
+    def list_for_model(self, model_id: str):
+        return deepcopy(self._registry.list_for_model(model_id))
+
+
 class SovereignAuthority:
     """
-    Top-level Sovereignty AI Gate authority instance.
+    Top-level Sovereignty AI Gate downstream policy-enforcement instance.
 
-    This class is the single entry point for all authority operations.
-    All actions are recorded to the audit ledger.
+    GateOne issues final authorization. This class consumes and verifies the
+    task-bound GateOne receipt, applies local capability/policy checks, and
+    records downstream enforcement evidence. It does not mint Gate authority.
 
     Usage::
 
@@ -66,6 +85,7 @@ class SovereignAuthority:
         self,
         owner_id: str,
         policy: dict[str, Any] | None = None,
+        gateone_receipt_verifier: Any | None = None,
     ) -> None:
         self._owner_id = owner_id
         self._initialized = False
@@ -94,6 +114,7 @@ class SovereignAuthority:
             capability_verifier=CapabilityAdapter(),
             policy=PolicyAdapter(self._policy),
             evidence=self._authority_evidence,
+            gateone_receipt_verifier=gateone_receipt_verifier or GateOneCliReceiptVerifier(),
         )
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -104,6 +125,18 @@ class SovereignAuthority:
         self._recorder.record_authority_init(
             actor_id=self._owner_id, version=__version__
         )
+
+    @staticmethod
+    def _require_operation_binding(
+        request: OperationRequest,
+        operation_name: str,
+        resource_id: str,
+        expected_input: dict[str, Any],
+    ) -> None:
+        if request.operation_name != operation_name or request.resource_id != resource_id:
+            raise ValueError("GateOne request does not bind the exact operation and resource")
+        if request.metadata.get("operation_input") != expected_input:
+            raise ValueError("GateOne task payload does not bind the exact operation input")
 
     def _require_initialized(self) -> None:
         if not self._initialized:
@@ -116,8 +149,8 @@ class SovereignAuthority:
         return self._owner_id
 
     @property
-    def registry(self) -> BoundaryRegistry:
-        return self._registry
+    def registry(self) -> BoundaryRegistryView:
+        return BoundaryRegistryView(self._registry)
 
     @property
     def ledger(self) -> AuditLedger:
@@ -167,7 +200,7 @@ class SovereignAuthority:
 
     # ── Boundary management ───────────────────────────────────────────────────
 
-    def register_boundary(
+    def _register_boundary(
         self,
         boundary_id: str,
         model_id: str,
@@ -190,9 +223,26 @@ class SovereignAuthority:
             model_id=model_id,
         )
 
+    def register_boundary_authorized(
+        self,
+        request: OperationRequest,
+        boundary_id: str,
+        model_id: str,
+        boundary_type: BoundaryType,
+        scope: list[str],
+    ) -> AuthorizationDecision:
+        self._require_initialized()
+        self._require_operation_binding(request, "REGISTER_BOUNDARY", boundary_id, {
+            "boundary_id": boundary_id, "model_id": model_id, "boundary_type": boundary_type, "scope": scope,
+        })
+        decision = self.authorize_operation(request)
+        if decision.allowed:
+            self._register_boundary(boundary_id, model_id, boundary_type, scope)
+        return decision
+
     # ── Delegation ────────────────────────────────────────────────────────────
 
-    def issue_delegation(
+    def _issue_delegation(
         self,
         token: DelegationToken,
         parent_scope: list[str] | None = None,
@@ -208,7 +258,7 @@ class SovereignAuthority:
         )
         return issued
 
-    def revoke_delegation(self, token_id: str) -> None:
+    def _revoke_delegation(self, token_id: str) -> None:
         """Revoke a delegation token and record the event."""
         self._require_initialized()
         self._delegations.revoke(token_id)
@@ -216,9 +266,36 @@ class SovereignAuthority:
             actor_id=self._owner_id, token_id=token_id
         )
 
+    def issue_delegation_authorized(
+        self,
+        request: OperationRequest,
+        token: DelegationToken,
+        parent_scope: list[str] | None = None,
+    ) -> tuple[AuthorizationDecision, DelegationToken | None]:
+        self._require_initialized()
+        self._require_operation_binding(request, "ISSUE_DELEGATION", token.token_id, {
+            "token": token.to_dict(), "parent_scope": parent_scope,
+        })
+        decision = self.authorize_operation(request)
+        if not decision.allowed:
+            return decision, None
+        return decision, self._issue_delegation(token, parent_scope=parent_scope)
+
+    def revoke_delegation_authorized(
+        self,
+        request: OperationRequest,
+        token_id: str,
+    ) -> AuthorizationDecision:
+        self._require_initialized()
+        self._require_operation_binding(request, "REVOKE_DELEGATION", token_id, {"token_id": token_id})
+        decision = self.authorize_operation(request)
+        if decision.allowed:
+            self._revoke_delegation(token_id)
+        return decision
+
     # ── Memory ────────────────────────────────────────────────────────────────
 
-    def store_memory(self, record: MemoryRecord) -> None:
+    def _store_memory(self, record: MemoryRecord) -> None:
         """Validate and store a memory record."""
         self._require_initialized()
         validate_record(record)
@@ -236,13 +313,14 @@ class SovereignAuthority:
         record: MemoryRecord,
     ) -> AuthorizationDecision:
         self._require_initialized()
+        self._require_operation_binding(request, "WRITE_MEMORY", record.record_id, record.to_dict())
         decision = self.authorize_operation(request)
         if decision.allowed:
-            self.store_memory(record)
-            self._vault.record_memory(record, capability_id=decision.capability_id)
+            self._store_memory(record)
+            self._vault._record_memory(record, capability_id=decision.capability_id)
         return decision
 
-    def read_memory(
+    def _read_memory(
         self, record_id: str, requesting_model_id: str
     ) -> MemoryRecord:
         """Read a memory record, enforcing consent rules."""
@@ -264,14 +342,17 @@ class SovereignAuthority:
         requesting_model_id: str,
     ) -> tuple[AuthorizationDecision, MemoryRecord | None]:
         self._require_initialized()
+        self._require_operation_binding(request, "READ_MEMORY", record_id, {
+            "record_id": record_id, "requesting_model_id": requesting_model_id,
+        })
         decision = self.authorize_operation(request)
         if not decision.allowed:
             return decision, None
-        return decision, self.read_memory(record_id, requesting_model_id)
+        return decision, self._read_memory(record_id, requesting_model_id)
 
     # ── Export / Import ───────────────────────────────────────────────────────
 
-    def create_export(
+    def _create_export(
         self,
         bundle_id: str,
         payload: dict[str, Any],
@@ -302,12 +383,15 @@ class SovereignAuthority:
         signature: str,
     ) -> tuple[AuthorizationDecision, ExportBundle | None]:
         self._require_initialized()
+        self._require_operation_binding(request, "EXPORT_ARCHIVE", bundle_id, {
+            "bundle_id": bundle_id, "payload_hash": payload_hash, "signature": signature,
+        })
         decision = self.authorize_operation(request)
         if not decision.allowed:
             return decision, None
-        return decision, self.create_export(bundle_id, payload, payload_hash, signature)
+        return decision, self._create_export(bundle_id, payload, payload_hash, signature)
 
-    def load_import(self, bundle: ImportBundle) -> None:
+    def _load_import(self, bundle: ImportBundle) -> None:
         """Validate and load an import bundle."""
         self._require_initialized()
         self._loader.load(bundle)
@@ -321,9 +405,10 @@ class SovereignAuthority:
         bundle: ImportBundle,
     ) -> AuthorizationDecision:
         self._require_initialized()
+        self._require_operation_binding(request, "IMPORT_ARCHIVE", bundle.bundle_id, bundle.to_dict())
         decision = self.authorize_operation(request)
         if decision.allowed:
-            self.load_import(bundle)
+            self._load_import(bundle)
         return decision
 
     # ── Policy ────────────────────────────────────────────────────────────────
@@ -364,6 +449,10 @@ class SovereignAuthority:
           9. Return ``(decision, result)``.
         """
         self._require_initialized()
+        self._require_operation_binding(request, "EXECUTE_TOOL", tool_name, {
+            "tool_name": tool_name, "args": list(args), "input_hash": input_hash,
+            "requester": requester, "runtime_version": runtime_version,
+        })
         request_id = str(uuid4())
         timestamp = datetime.now(timezone.utc).isoformat()
         identity_id = (
@@ -522,6 +611,9 @@ class SovereignAuthority:
                 f"the provider being executed ({provider.provider_id!r}). "
                 "Build the OperationRequest with the same provider_id."
             )
+        self._require_operation_binding(request, "CALL_PROVIDER", provider.provider_id, {
+            "provider_id": provider.provider_id, "record_ids": list(record_ids), "model_id": request.model_id,
+        })
 
         context = RequestContext.create(
             request_id=str(uuid4()),
@@ -562,7 +654,7 @@ class SovereignAuthority:
             decision,
             provider_id=provider.provider_id,
             memory_records=[
-                self.read_memory(record_id, provider.provider_id)
+                self._read_memory(record_id, provider.provider_id)
                 for record_id in record_ids
             ],
         )
