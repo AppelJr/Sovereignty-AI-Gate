@@ -31,7 +31,7 @@ jobs:
   oauth-generator:
     name: OAuth Generator
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Checkout exact commit (native git, no external action)
         env:
