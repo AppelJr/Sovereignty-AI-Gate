@@ -88,6 +88,14 @@ These values are process configuration, never MCP arguments. The MCP `sovereignt
 
 Direct unguarded boundary, delegation, memory, export, and import mutation helpers are private implementation methods. Public operation paths use GateOne-authorized wrappers. The registry view is read-only.
 
+## Parallel-12 federation
+
+The current [integration contract](integration/sovereignty-pipes/README.md) mirrors the canonical [Genesis company-pipes manifest](https://github.com/AppelJr/Genesis/blob/main/integration/sovereignty-pipes/company-pipes.json). Parallel-12 is a shared dependency graph of twelve repository/service participants, not twelve separate execution lanes, sixty fixed pipeline slots, or one pipeline per repository. Only participants required by the task's approved scope are invoked.
+
+The canonical provider contract contains four lanes: OpenAI, Anthropic, xAI, and Local. The three remote drivers are present in GateOne but are not yet bound to the DevAssist420 inference path; the local adapter still requires runtime configuration. GitHub Copilot is not one of the four canonical provider lanes and is not dispatchable under this contract without a separate owner-approved policy change.
+
+The contract status remains **INTEGRATION_CONTRACT_ONLY_UNTIL_RUNTIME_BINDING_AND_TEST_RECEIPTS**. A registry entry, source file, or green CI workflow does not establish live production connectivity.
+
 ## Provider and Platform Policy
 
 - Supported providers: OpenAI, Anthropic/Claude, Grok, GitHub Copilot.
